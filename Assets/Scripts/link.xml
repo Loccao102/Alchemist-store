@@ -1,0 +1,13 @@
+<linker>
+    <assembly fullname="Assembly-CSharp" preserve="all">
+        <namespace fullname="TinyAlchemist.Core" preserve="all" />
+        <namespace fullname="TinyAlchemist.Models" preserve="all" />
+        <namespace fullname="TinyAlchemist.Config" preserve="all" />
+        <namespace fullname="TinyAlchemist.Services" preserve="all" />
+        <namespace fullname="TinyAlchemist.Systems" preserve="all" />
+        <namespace fullname="TinyAlchemist.UI" preserve="all" />
+        <namespace fullname="TinyAlchemist.UI.Components" preserve="all" />
+        <namespace fullname="TinyAlchemist.UI.Layouts" preserve="all" />
+    </assembly>
+</linker>
+

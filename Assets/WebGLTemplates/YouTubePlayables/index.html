@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <!-- Required by Google / YouTube Playables Certification: load game_api/v1 BEFORE Unity loader -->
+    <script src="https://www.youtube.com/game_api/v1"></script>
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #1A102B;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #unity-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        #unity-canvas {
+            width: 100%;
+            height: 100%;
+            background: #1A102B;
+            display: block;
+        }
+        #loading-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle, #2D1B4E 0%, #160C28 100%);
+            color: #FFE8A3;
+            font-family: sans-serif;
+            z-index: 10;
+            transition: opacity 0.25s ease;
+        }
+        .loader-bar-bg {
+            width: 220px;
+            height: 12px;
+            border-radius: 6px;
+            background: #120824;
+            border: 2px solid #D4A94E;
+            overflow: hidden;
+            margin-top: 12px;
+        }
+        #loader-bar-fill {
+            width: 5%;
+            height: 100%;
+            background: linear-gradient(90deg, #AA55FF, #FFCC44);
+            transition: width 0.15s ease;
+        }
+    </style>
+</head>
+<body>
+    <div id="unity-container">
+        <canvas id="unity-canvas" tabindex="-1"></canvas>
+        <div id="loading-overlay">
+            <div style="font-size: 18px; font-weight: bold; letter-spacing: 0.5px;">{{{ PRODUCT_NAME }}}</div>
+            <div class="loader-bar-bg">
+                <div id="loader-bar-fill"></div>
+            </div>
+        </div>
+    </div>
+    <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+    <script>
+        (function () {
+            var canvas = document.querySelector("#unity-canvas");
+            var loaderFill = document.querySelector("#loader-bar-fill");
+            var loadingOverlay = document.querySelector("#loading-overlay");
+
+            var config = {
+                dataUrl: "Build/{{{ DATA_FILENAME }}}",
+                frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+                workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+                codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+                streamingAssetsUrl: "StreamingAssets",
+                companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+                productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+                productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+                // Cap DPR at 2.0 to prevent mobile GPU overheating & preserve 60 FPS on retina screens
+                devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+            };
+
+            createUnityInstance(canvas, config, function (progress) {
+                if (loaderFill) {
+                    loaderFill.style.width = Math.max(5, Math.round(progress * 100)) + "%";
+                }
+            }).then(function (unityInstance) {
+                if (loadingOverlay) {
+                    loadingOverlay.style.opacity = "0";
+                    setTimeout(function () {
+                        if (loadingOverlay.parentNode) {
+                            loadingOverlay.parentNode.removeChild(loadingOverlay);
+                        }
+                    }, 260);
+                }
+            }).catch(function (err) {
+                console.error("[TinyAlchemist] Unity WebGL boot error:", err);
+                if (typeof window !== "undefined" && window.ytgame && window.ytgame.health && typeof window.ytgame.health.logError === "function") {
+                    window.ytgame.health.logError();
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
+
