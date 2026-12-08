@@ -13,6 +13,8 @@ namespace TinyAlchemist.Services
         private static string _lastSavedJson;
 #if UNITY_WEBGL && !UNITY_EDITOR
         private static float _lastCloudSaveTime = -10f;
+        // True when a save was written locally but skipped by the 1.5s cloud throttle.
+        private static bool _cloudDirty;
         [DllImport("__Internal")]
         private static extern void YTPlayables_SaveData(string jsonStr);
 #endif
@@ -86,7 +88,11 @@ namespace TinyAlchemist.Services
         public static void Save(SaveDataV1 data, bool forceCloudSync = false)
         {
             string json = SerializeSaveData(data);
-            if (!forceCloudSync && string.Equals(json, _lastSavedJson, StringComparison.Ordinal))
+            bool cloudPending = false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            cloudPending = _cloudDirty;
+#endif
+            if (!forceCloudSync && !cloudPending && string.Equals(json, _lastSavedJson, StringComparison.Ordinal))
             {
                 return;
             }
@@ -100,6 +106,7 @@ namespace TinyAlchemist.Services
             if (forceCloudSync || now - _lastCloudSaveTime >= 1.5f)
             {
                 _lastCloudSaveTime = now;
+                _cloudDirty = false;
                 try
                 {
                     YTPlayables_SaveData(json);
@@ -108,6 +115,36 @@ namespace TinyAlchemist.Services
                 {
                     Debug.LogWarning($"[SaveService] WebGL bridge save warning: {ex.Message}");
                 }
+            }
+            else
+            {
+                // Throttled: remember it so TickPendingCloudSave() uploads it shortly instead of
+                // dropping it (the identical-JSON early-out above would otherwise swallow it forever).
+                _cloudDirty = true;
+            }
+#endif
+        }
+
+        /// <summary>
+        /// Uploads a cloud save that was skipped by the throttle. Cheap; call every frame.
+        /// No-op outside WebGL / YouTube Playables.
+        /// </summary>
+        public static void TickPendingCloudSave()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!_cloudDirty || string.IsNullOrEmpty(_lastSavedJson)) return;
+            float now = Time.realtimeSinceStartup;
+            if (now - _lastCloudSaveTime < 1.5f) return;
+
+            _lastCloudSaveTime = now;
+            _cloudDirty = false;
+            try
+            {
+                YTPlayables_SaveData(_lastSavedJson);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveService] WebGL bridge save warning: {ex.Message}");
             }
 #endif
         }

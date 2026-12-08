@@ -430,6 +430,60 @@ namespace TinyAlchemist.UI
             }
         }
 
+        // Autosave when the app is backgrounded / loses focus / quits. Previously progress was only
+        // saved on a few explicit actions (and on the YouTube Playables pause event), so closing the
+        // window or switching apps on mobile / desktop mid-shift lost recent progress.
+        private void SaveNow()
+        {
+            if (Session != null && Session.State != null)
+            {
+                SaveService.Save(Session.State, forceCloudSync: true);
+            }
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus) SaveNow();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) SaveNow();
+        }
+
+        private void OnApplicationQuit()
+        {
+            SaveNow();
+        }
+
+        private bool WasEscapePressedThisFrame()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
+        /// <summary>
+        /// Esc closes the top-most popup. With no popup open during a shift (and not mid-brew) it opens Pause.
+        /// The day-summary / potion-result popup is left alone because it drives the serve flow.
+        /// </summary>
+        private void HandleEscapeKey()
+        {
+            if (_settingsModalLayout.IsOpen) { _settingsModalLayout.SetActive(false); return; }
+            if (_crownQuestModalLayout.IsOpen) { SetCrownQuestModalOpen(false); return; }
+            if (_grimoireModalLayout.IsOpen) { _grimoireModalLayout.SetActive(false); return; }
+            if (_studioModalLayout.IsOpen) { _studioModalLayout.SetActive(false); return; }
+            if (_pauseModalLayout.IsOpen) { _pauseModalLayout.SetActive(false); return; }
+
+            if (_daySummaryModalLayout.IsOpen) return;
+            if (_flowState == AppFlowState.ActiveShift && !_isBrewing)
+            {
+                OpenPauseModal();
+            }
+        }
+
         private void HandlePlayablesPauseChanged(bool paused)
         {
             if (paused && Session != null)
@@ -485,7 +539,14 @@ namespace TinyAlchemist.UI
                 }
             }
 
+            SaveService.TickPendingCloudSave();
+
             if (isPaused) return;
+
+            if (WasEscapePressedThisFrame())
+            {
+                HandleEscapeKey();
+            }
 
             // Keyboard Shortcut (Space) for Cauldron Start / Strike (only on Active Shift Brewing Lab screen)
             bool spacePressed = false;

@@ -1570,8 +1570,11 @@ namespace TinyAlchemist.Systems
                 return false;
             }
 
+            // Clamp once so the price charged, the amount added and the message always agree
+            // (previously quantity <= 0 charged for 1 unit but added 0 / a negative amount).
+            quantity = Mathf.Max(1, quantity);
             int unitCost = GetEffectiveIngredientBuyCost(ingredientId);
-            int totalCost = unitCost * Mathf.Max(1, quantity);
+            int totalCost = unitCost * quantity;
             if (State.gold < totalCost)
             {
                 message = $"Need {totalCost} Gold to restock {def.displayName}.";
@@ -2230,7 +2233,7 @@ namespace TinyAlchemist.Systems
             UpdateChapterProgression();
             AdvanceTutorialStepIfMatched(2, out string tutBonus);
 
-            rewardSummary = $"Claimed '{def.title}': +{def.rewardGold}g, +{def.rewardRep} Rep{ingText}!{crownMilestoneBonus}{tutBonus}";
+            rewardSummary = $"Claimed '{def.title}': +{scaledObjGold}g, +{scaledObjRep} Rep{ingText}!{crownMilestoneBonus}{tutBonus}";
             NotifyStateChanged(StateChangeFlags.Currencies | StateChangeFlags.Ingredients | StateChangeFlags.Objectives);
             return true;
         }
