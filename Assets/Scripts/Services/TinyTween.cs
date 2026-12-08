@@ -41,6 +41,35 @@ namespace TinyAlchemist.Services
         public static TinyTween Instance { get; private set; }
         private readonly List<ActiveTween> _tweens = new List<ActiveTween>(32);
 
+        /// <summary>
+        /// Nothing in the scene adds this component, so Instance used to stay null forever and every
+        /// tween silently did nothing (flying coin/ingredient icons and floating texts were left stuck
+        /// on screen). Create the host on demand so tweens always run and always fire onComplete.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Bootstrap()
+        {
+            EnsureInstance();
+        }
+
+        private static TinyTween EnsureInstance()
+        {
+            if (Instance != null) return Instance;
+            if (!Application.isPlaying) return null;
+
+            TinyTween existing = FindAnyObjectByType<TinyTween>();
+            if (existing != null)
+            {
+                Instance = existing;
+                return Instance;
+            }
+
+            GameObject host = new GameObject("TinyTween");
+            DontDestroyOnLoad(host);
+            Instance = host.AddComponent<TinyTween>();
+            return Instance;
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -129,7 +158,7 @@ namespace TinyAlchemist.Services
 
         public static void PunchScale(Transform target, float punchMagnitude = 0.14f, float duration = 0.22f)
         {
-            if (Instance == null || target == null) return;
+            if (target == null || EnsureInstance() == null) return;
             Instance.CancelTweensFor(target, cancelScaleOnly: true);
             target.localScale = Vector3.one;
             Instance._tweens.Add(new ActiveTween
@@ -145,7 +174,7 @@ namespace TinyAlchemist.Services
 
         public static void PopInModal(Transform modalBox, float duration = 0.24f)
         {
-            if (Instance == null || modalBox == null) return;
+            if (modalBox == null || EnsureInstance() == null) return;
             Instance.CancelTweensFor(modalBox, cancelScaleOnly: true);
             modalBox.localScale = new Vector3(0.82f, 0.82f, 1f);
             Instance._tweens.Add(new ActiveTween
@@ -161,7 +190,13 @@ namespace TinyAlchemist.Services
 
         public static void FloatAndFade(RectTransform rt, CanvasGroup cg, Vector2 startPos, Vector2 endPos, float duration, Action onComplete)
         {
-            if (Instance == null || rt == null) return;
+            if (rt == null) return;
+            if (EnsureInstance() == null)
+            {
+                // Cannot animate (edit mode): still let the caller release the pooled object.
+                onComplete?.Invoke();
+                return;
+            }
             rt.anchoredPosition = startPos;
             if (cg != null) cg.alpha = 1f;
             Instance._tweens.Add(new ActiveTween
@@ -182,7 +217,7 @@ namespace TinyAlchemist.Services
 
         public static void ShakeRect(RectTransform rt, float amplitude = 6f, float duration = 0.16f)
         {
-            if (Instance == null || rt == null) return;
+            if (rt == null || EnsureInstance() == null) return;
             // Preserve baseline anchoredPosition if already shaking
             Vector2 baseline = rt.anchoredPosition;
             for (int i = Instance._tweens.Count - 1; i >= 0; i--)
@@ -206,7 +241,13 @@ namespace TinyAlchemist.Services
 
         public static void FlyArc(RectTransform rt, CanvasGroup cg, Vector2 startAnchor, Vector2 endAnchor, float arcHeightPx, float duration, Action onComplete)
         {
-            if (Instance == null || rt == null) return;
+            if (rt == null) return;
+            if (EnsureInstance() == null)
+            {
+                // Cannot animate (edit mode): still let the caller hide the icon and run onArrive.
+                onComplete?.Invoke();
+                return;
+            }
             rt.anchorMin = startAnchor;
             rt.anchorMax = startAnchor;
             rt.anchoredPosition = Vector2.zero;

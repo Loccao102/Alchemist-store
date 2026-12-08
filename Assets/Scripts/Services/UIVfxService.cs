@@ -62,7 +62,63 @@ namespace TinyAlchemist.Services
         private readonly List<ActiveParticle> _activeParticles = new List<ActiveParticle>(48);
         private readonly List<AmbientMote> _ambientMotes = new List<AmbientMote>(16);
 
+        // Safety net: pooled flying icons / floating texts that never receive their tween-complete
+        // callback (cancelled tween, destroyed host...) are force-hidden after their lifetime expires,
+        // so a coin / ingredient icon can never stay stuck on screen.
+        private struct TimedPooledItem
+        {
+            public RectTransform Rect;
+            public float ExpireAt;
+            public bool IsIcon;
+        }
+        private readonly List<TimedPooledItem> _timedPooled = new List<TimedPooledItem>(16);
+
         public int ActiveParticleCount => _activeParticles.Count;
+
+        private void RegisterTimedPooled(RectTransform rt, float lifetime, bool isIcon)
+        {
+            _timedPooled.Add(new TimedPooledItem
+            {
+                Rect = rt,
+                ExpireAt = Time.unscaledTime + lifetime + 0.6f,
+                IsIcon = isIcon
+            });
+        }
+
+        /// <summary>Returns true if the item was still tracked (i.e. not already swept by the safety net).</summary>
+        private bool UnregisterTimedPooled(RectTransform rt)
+        {
+            for (int i = _timedPooled.Count - 1; i >= 0; i--)
+            {
+                if (_timedPooled[i].Rect == rt)
+                {
+                    _timedPooled.RemoveAt(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void SweepExpiredPooled()
+        {
+            if (_timedPooled.Count == 0) return;
+            float now = Time.unscaledTime;
+            for (int i = _timedPooled.Count - 1; i >= 0; i--)
+            {
+                TimedPooledItem item = _timedPooled[i];
+                if (item.Rect == null)
+                {
+                    _timedPooled.RemoveAt(i);
+                    continue;
+                }
+                if (now < item.ExpireAt) continue;
+
+                item.Rect.gameObject.SetActive(false);
+                if (item.IsIcon) _flyingIconPool.Enqueue(item.Rect);
+                else _floatingTextPool.Enqueue(item.Rect);
+                _timedPooled.RemoveAt(i);
+            }
+        }
 
         public void Initialize(RectTransform canvasRoot, Font defaultFont)
         {
@@ -73,6 +129,7 @@ namespace TinyAlchemist.Services
                 _floatingTextPool.Clear();
                 _particlePool.Clear();
                 _flyingIconPool.Clear();
+                _timedPooled.Clear();
                 _activeParticles.Clear();
                 _ambientMotes.Clear();
                 _flashOverlay = null;
@@ -109,6 +166,8 @@ namespace TinyAlchemist.Services
         {
             if (!Application.isPlaying || _vfxRoot == null) return;
             float dt = Time.unscaledDeltaTime;
+
+            SweepExpiredPooled();
 
             // 1. Update full-screen palette flash (OutCubic fade, unscaled)
             if (_flashOverlay != null && _flashDuration > 0f)
@@ -222,9 +281,10 @@ namespace TinyAlchemist.Services
             }
 
             CanvasGroup cg = item.GetComponent<CanvasGroup>();
+            RegisterTimedPooled(item, 0.90f, false);
             TinyTween.FloatAndFade(item, cg, Vector2.zero, new Vector2(0f, 68f), 0.90f, () =>
             {
-                if (item != null)
+                if (item != null && UnregisterTimedPooled(item))
                 {
                     item.gameObject.SetActive(false);
                     _floatingTextPool.Enqueue(item);
@@ -311,9 +371,10 @@ namespace TinyAlchemist.Services
             img.color = Color.white;
             CanvasGroup cg = rt.GetComponent<CanvasGroup>();
 
+            RegisterTimedPooled(rt, duration, true);
             TinyTween.FlyArc(rt, cg, fromAnchor, toAnchor, arcHeightPx, duration, () =>
             {
-                if (rt != null)
+                if (rt != null && UnregisterTimedPooled(rt))
                 {
                     rt.gameObject.SetActive(false);
                     _flyingIconPool.Enqueue(rt);
